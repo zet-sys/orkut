@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ORDERKUOTA.API — QRIS Integration Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <style>
+    :root {
+      --terminal-bg: #0a0e14;
+      --terminal-surface: #14181f;
+      --terminal-border: #1e2530;
+      --accent-green: #39ff14;
+      --accent-cyan: #00ffff;
+      --accent-yellow: #ffff00;
+      --text-primary: #e6e6e6;
+      --text-secondary: #8a9199;
+      --text-dim: #4d5561;
+      --error-red: #ff3366;
+      --success-green: #00ff88;
+      --glow-green: rgba(57, 255, 20, 0.3);
+      --glow-cyan: rgba(0, 255, 255, 0.3);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'JetBrains Mono', 'IBM Plex Mono', monospace;
+      background: var(--terminal-bg);
+      color: var(--text-primary);
+      line-height: 1.6;
+      min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Scanline effect */
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.15),
+        rgba(0, 0, 0, 0.15) 1px,
+        transparent 1px,
+        transparent 2px
+      );
+      pointer-events: none;
+      z-index: 9999;
+      animation: flicker 0.15s infinite;
+    }
+
+    @keyframes flicker {
+      0%, 100% { opacity: 0.95; }
+      50% { opacity: 1; }
+    }
+
+    /* Background grid */
+    body::after {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-image: 
+        linear-gradient(var(--terminal-border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--terminal-border) 1px, transparent 1px);
+      background-size: 50px 50px;
+      opacity: 0.3;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+
+    /* Header */
+    .header {
+      border: 2px solid var(--accent-green);
+      background: var(--terminal-surface);
+      padding: 1.5rem 2rem;
+      margin-bottom: 2rem;
+      position: relative;
+      box-shadow: 
+        0 0 20px var(--glow-green),
+        inset 0 0 20px rgba(57, 255, 20, 0.05);
+      animation: slideDown 0.6s ease-out;
+    }
+
+    @keyframes slideDown {
+      from {
+        transform: translateY(-100%);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .header-title {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--accent-green);
+      text-shadow: 0 0 10px var(--glow-green);
+      letter-spacing: 0.05em;
+      margin-bottom: 0.5rem;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    .header-subtitle {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      letter-spacing: 0.1em;
+    }
+
+    .header::before {
+      content: '█';
+      position: absolute;
+      top: 1rem;
+      right: 2rem;
+      color: var(--accent-green);
+      font-size: 1.5rem;
+      animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Main Grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    /* API Card */
+    .api-card {
+      border: 1px solid var(--terminal-border);
+      background: var(--terminal-surface);
+      padding: 1.5rem;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+      animation: fadeInUp 0.6s ease-out backwards;
+    }
+
+    .api-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent-cyan), transparent);
+      transition: left 0.5s ease;
+    }
+
+    .api-card:hover::before {
+      left: 100%;
+    }
+
+    .api-card:hover {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 15px var(--glow-cyan);
+      transform: translateY(-2px);
+    }
+
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(30px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .api-card:nth-child(1) { animation-delay: 0.1s; }
+    .api-card:nth-child(2) { animation-delay: 0.2s; }
+    .api-card:nth-child(3) { animation-delay: 0.3s; }
+    .api-card:nth-child(4) { animation-delay: 0.4s; }
+    .api-card:nth-child(5) { animation-delay: 0.5s; }
+    .api-card:nth-child(6) { animation-delay: 0.6s; }
+
+    .api-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .method-badge {
+      background: var(--accent-green);
+      color: var(--terminal-bg);
+      padding: 0.25rem 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      box-shadow: 0 0 8px var(--glow-green);
+    }
+
+    .api-name {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .api-desc {
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      margin-bottom: 1rem;
+      line-height: 1.5;
+    }
+
+    .api-endpoint {
+      background: var(--terminal-bg);
+      border: 1px dashed var(--terminal-border);
+      padding: 0.75rem;
+      font-size: 0.8rem;
+      color: var(--accent-cyan);
+      margin-bottom: 1rem;
+      word-break: break-all;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .execute-btn {
+      width: 100%;
+      background: transparent;
+      border: 2px solid var(--accent-green);
+      color: var(--accent-green);
+      padding: 0.75rem 1.5rem;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.3s ease;
+      letter-spacing: 0.05em;
+    }
+
+    .execute-btn::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      background: var(--accent-green);
+      transform: translate(-50%, -50%);
+      transition: width 0.3s ease, height 0.3s ease;
+      z-index: -1;
+    }
+
+    .execute-btn:hover::before {
+      width: 100%;
+      height: 100%;
+    }
+
+    .execute-btn:hover {
+      color: var(--terminal-bg);
+      box-shadow: 0 0 20px var(--glow-green);
+    }
+
+    /* Modal */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(10, 14, 20, 0.95);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .modal.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal-content {
+      background: var(--terminal-surface);
+      border: 2px solid var(--accent-cyan);
+      width: 90%;
+      max-width: 700px;
+      max-height: 85vh;
+      overflow-y: auto;
+      box-shadow: 0 0 40px var(--glow-cyan);
+      animation: modalSlide 0.4s ease-out;
+    }
+
+    @keyframes modalSlide {
+      from {
+        transform: translateY(-50px) scale(0.9);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+      }
+    }
+
+    .modal-header {
+      background: var(--terminal-bg);
+      border-bottom: 1px solid var(--accent-cyan);
+      padding: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-title {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--accent-cyan);
+      text-shadow: 0 0 10px var(--glow-cyan);
+    }
+
+    .close-btn {
+      background: transparent;
+      border: 1px solid var(--error-red);
+      color: var(--error-red);
+      padding: 0.5rem 1rem;
+      cursor: pointer;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: all 0.3s ease;
+    }
+
+    .close-btn:hover {
+      background: var(--error-red);
+      color: var(--terminal-bg);
+    }
+
+    .modal-body {
+      padding: 1.5rem;
+    }
+
+    .param-form {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .input-label {
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .input-field {
+      background: var(--terminal-bg);
+      border: 1px solid var(--terminal-border);
+      color: var(--text-primary);
+      padding: 0.75rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      transition: all 0.3s ease;
+    }
+
+    .input-field:focus {
+      outline: none;
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 10px var(--glow-cyan);
+    }
+
+    .submit-btn {
+      background: var(--accent-green);
+      border: none;
+      color: var(--terminal-bg);
+      padding: 1rem 2rem;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      letter-spacing: 0.05em;
+      box-shadow: 0 0 15px var(--glow-green);
+    }
+
+    .submit-btn:hover {
+      background: var(--accent-cyan);
+      box-shadow: 0 0 25px var(--glow-cyan);
+      transform: scale(1.02);
+    }
+
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 2rem;
+      color: var(--accent-yellow);
+    }
+
+    .loading.active {
+      display: block;
+    }
+
+    .spinner {
+      border: 3px solid var(--terminal-border);
+      border-top: 3px solid var(--accent-yellow);
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 1rem;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .response-section {
+      display: none;
+      background: var(--terminal-bg);
+      border: 1px solid var(--terminal-border);
+      padding: 1rem;
+      margin-top: 1rem;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .response-section.active {
+      display: block;
+    }
+
+    .response-header {
+      color: var(--accent-cyan);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--terminal-border);
+    }
+
+    .response-content pre {
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding: 2rem;
+      color: var(--text-dim);
+      font-size: 0.85rem;
+      border-top: 1px solid var(--terminal-border);
+      margin-top: 3rem;
+    }
+
+    .footer-link {
+      color: var(--accent-cyan);
+      text-decoration: none;
+      transition: all 0.3s ease;
+    }
+
+    .footer-link:hover {
+      color: var(--accent-green);
+      text-shadow: 0 0 10px var(--glow-green);
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .header-title {
+        font-size: 1.5rem;
+      }
+
+      .container {
+        padding: 1rem;
+      }
+
+      .modal-content {
+        width: 95%;
+      }
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--terminal-bg);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--terminal-border);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--accent-cyan);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-title">ORDERKUOTA.API</div>
+      <div class="header-subtitle">QRIS INTEGRATION TERMINAL v1.0.0</div>
+    </div>
+
+    <!-- API Cards Grid -->
+    <div class="main-grid">
+      
+      <!-- Mutasi QRIS -->
+      <div class="api-card">
+        <div class="api-header">
+          <span class="method-badge">GET</span>
+          <span class="api-name">Cek Mutasi QRIS</span>
+        </div>
+        <p class="api-desc">Memeriksa histori mutasi transaksi QRIS pada akun Orderkuota</p>
+        <div class="api-endpoint">/orderkuota/mutasiqr</div>
+        <button class="execute-btn" data-api="mutasiqr" data-params="apikey,username,token">
+          [EXECUTE]
+        </button>
+      </div>
+
+      <!-- Profile -->
+      <div class="api-card">
+        <div class="api-header">
+          <span class="method-badge">GET</span>
+          <span class="api-name">Cek Profile</span>
+        </div>
+        <p class="api-desc">Mengambil informasi profil akun Orderkuota</p>
+        <div class="api-endpoint">/orderkuota/profile</div>
+        <button class="execute-btn" data-api="profile" data-params="apikey,username,token">
+          [EXECUTE]
+        </button>
+      </div>
+
+      <!-- Create Payment -->
+      <div class="api-card">
+        <div class="api-header">
+          <span class="method-badge">GET</span>
+          <span class="api-name">Create QRIS</span>
+        </div>
+        <p class="api-desc">Generate QR Code untuk pembayaran dengan nominal tertentu</p>
+        <div class="api-endpoint">/orderkuota/createpayment</div>
+        <button class="execute-btn" data-api="createpayment" data-params="apikey,username,token,amount">
+          [EXECUTE]
+        </button>
+      </div>
+
+      <!-- Get OTP -->
+      <div class="api-card">
+        <div class="api-header">
+          <span class="method-badge">GET</span>
+          <span class="api-name">Get OTP (tahap 1)</span>
+        </div>
+        <p class="api-desc">Mendapatkan One-Time Password untuk autentikasi login</p>
+        <div class="api-endpoint">/orderkuota/getotp</div>
+        <button class="execute-btn" data-api="getotp" data-params="apikey,username,password">
+          [EXECUTE]
+        </button>
+      </div>
+
+      <!-- Get Token -->
+      <div class="api-card">
+        <div class="api-header">
+          <span class="method-badge">GET</span>
+          <span class="api-name">Get Token (tahap 2)</span>
+        </div>
+        <p class="api-desc">Mendapatkan token autentikasi menggunakan OTP yang diterima</p>
+        <div class="api-endpoint">/orderkuota/gettoken</div>
+        <button class="execute-btn" data-api="gettoken" data-params="apikey,username,otp">
+          [EXECUTE]
+        </button>
+      </div>
+
+      <!-- Withdraw QRIS -->
+      <div class="api-card">
+        <div class="api-header">
+          <span class="method-badge">GET</span>
+          <span class="api-name">Withdraw QRIS</span>
+        </div>
+        <p class="api-desc">Menarik saldo QRIS dari akun Orderkuota</p>
+        <div class="api-endpoint">/orderkuota/wdqr</div>
+        <button class="execute-btn" data-api="wdqr" data-params="apikey,username,token,amount">
+          [EXECUTE]
+        </button>
+      </div>
+
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      <p>ORDERKUOTA API TERMINAL © 2024 | <a href="#" class="footer-link">DOCUMENTATION</a> | <a href="#" class="footer-link">GITHUB</a></p>
+    </div>
+
+  </div>
+
+  <!-- Modal -->
+  <div class="modal" id="apiModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">EXECUTE API</div>
+        <button class="close-btn" id="closeModal">[ESC]</button>
+      </div>
+      <div class="modal-body">
+        
+        <!-- Parameter Form -->
+        <form class="param-form" id="paramForm">
+          <!-- Dynamic inputs will be inserted here -->
+        </form>
+
+        <button class="submit-btn" id="submitBtn" style="display: none;">[SUBMIT REQUEST]</button>
+
+        <!-- Loading -->
+        <div class="loading" id="loading">
+          <div class="spinner"></div>
+          <div>PROCESSING REQUEST...</div>
+        </div>
+
+        <!-- Response -->
+        <div class="response-section" id="responseSection">
+          <div class="response-header">RESPONSE OUTPUT</div>
+          <div class="response-content" id="responseContent">
+            <pre></pre>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const modal = document.getElementById('apiModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const closeModal = document.getElementById('closeModal');
+    const paramForm = document.getElementById('paramForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const loading = document.getElementById('loading');
+    const responseSection = document.getElementById('responseSection');
+    const responseContent = document.getElementById('responseContent');
+
+    let currentEndpoint = '';
+    let currentParams = [];
+
+    // Open modal on execute button click
+    document.querySelectorAll('.execute-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const apiName = this.dataset.api;
+        const params = this.dataset.params.split(',');
+        
+        currentEndpoint = `/orderkuota/${apiName}`;
+        currentParams = params;
+        
+        modalTitle.textContent = `EXECUTE: ${apiName.toUpperCase()}`;
+        paramForm.innerHTML = '';
+        responseSection.classList.remove('active');
+        loading.classList.remove('active');
+        
+        // Create input fields for each parameter
+        params.forEach(param => {
+          const inputGroup = document.createElement('div');
+          inputGroup.className = 'input-group';
+          inputGroup.innerHTML = `
+            <label class="input-label">${param}</label>
+            <input type="text" class="input-field" name="${param}" placeholder="Enter ${param}" required>
+          `;
+          paramForm.appendChild(inputGroup);
+        });
+        
+        submitBtn.style.display = 'block';
+        modal.classList.add('active');
+      });
+    });
+
+    // Close modal
+    closeModal.addEventListener('click', () => {
+      modal.classList.remove('active');
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        modal.classList.remove('active');
+      }
+    });
+
+    // ESC key to close
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        modal.classList.remove('active');
+      }
+    });
+
+    // Submit form
+    paramForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      executeAPI();
+    });
+
+    submitBtn.addEventListener('click', executeAPI);
+
+    function executeAPI() {
+      // Build query parameters
+      const formData = new FormData(paramForm);
+      let queryString = '';
+      
+      formData.forEach((value, key) => {
+        queryString += `${key}=${encodeURIComponent(value)}&`;
+      });
+      
+      queryString = queryString.slice(0, -1); // Remove trailing &
+      
+      const fullURL = window.location.origin + currentEndpoint + '?' + queryString;
+      
+      // Hide form and button, show loading
+      paramForm.style.display = 'none';
+      submitBtn.style.display = 'none';
+      loading.classList.add('active');
+      responseSection.classList.remove('active');
+      
+      // Fetch API
+      fetch(fullURL)
+        .then(async (res) => {
+          loading.classList.add('active');
+          const contentType = res.headers.get('content-type');
+          
+          if (contentType && contentType.includes('application/json')) {
+            return res.json();
+          } else {
+            return res.text();
+          }
+        })
+        .then((data) => {
+          loading.classList.remove('active');
+          responseSection.classList.add('active');
+          
+          if (typeof data === 'object') {
+            responseContent.querySelector('pre').textContent = JSON.stringify(data, null, 2);
+          } else {
+            responseContent.querySelector('pre').textContent = data;
+          }
+        })
+        .catch((err) => {
+          loading.classList.remove('active');
+          responseSection.classList.add('active');
+          responseContent.querySelector('pre').textContent = `ERROR: ${err.message}`;
+        });
+    }
+  </script>
+
+</body>
+</html>
